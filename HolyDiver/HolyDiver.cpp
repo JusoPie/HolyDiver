@@ -12,9 +12,11 @@
 *
 */
 
-// TODO: bug on item picup(player dies before picking up oxygen tank), Item highlights 
+// TODO: bug on item picup(player dies before picking up oxygen tank)
 
-/*Tested only on windows and should be c++17 friendly. No found platform specific stuff.*/
+/*Tested only on windows and should be c++17 friendly. No found platform specific stuff.
+
+|| Some error messaging done with codex marked with a comment: "//CODEX" ||*/
 
 #include <algorithm> //clamp()
 #include <cctype>    //tolower()
@@ -304,7 +306,7 @@ class HealthPotion : public Item
 public:
     using Item::Item;
     ItemType type() const override { return ItemType::HealthPotion; }
-    void applyTo(Player& player) const override { player.restoreHealth(30); }
+    void applyTo(Player& player) const override { player.restoreHealth(50); }
 };
 
 class OxygenTank : public Item
@@ -320,7 +322,7 @@ class BatteryRecharge : public Item
 public:
     using Item::Item;
     ItemType type() const override { return ItemType::BatteryRecharge; }
-    void applyTo(Player& player) const override { player.rechargeBattery(10); }
+    void applyTo(Player& player) const override { player.rechargeBattery(30); }
 };
 
 class TreasureChest : public Item
@@ -357,7 +359,7 @@ public:
 
     void activate() { _active = true; }
 
-    int damage() const { return 10; }
+    int damage() const { return 30; }
 
     void moveTo(Position destination)
     {
@@ -502,7 +504,7 @@ namespace MapLoader
                     level.enemies.push_back({ p, EnemyMovement::RandomWalker }); row[x] = 'o'; break;
 
                 default:
-                    throw runtime_error("Unknown map symbol.");
+                    throw runtime_error("Unknown map symbol."); //CODEX
                 }
             }
 
@@ -510,10 +512,10 @@ namespace MapLoader
         }
 
         if (input.bad() || (input.fail() && !input.eof()))
-            throw runtime_error("Could not finish reading map.");
+            throw runtime_error("Could not finish reading map."); //CODEX
 
         if (level.terrain.empty() || !foundPlayer)
-            throw runtime_error("Map needs rows and exactly one P.");
+            throw runtime_error("Map needs rows and exactly one P."); //CODEX
 
         return level;
     }
@@ -521,7 +523,7 @@ namespace MapLoader
     LevelData load(const string& path)
     {
         ifstream file(path);
-        if (!file) throw runtime_error("Could not open map.");
+        if (!file) throw runtime_error("Could not open map."); //CODEX
         return read(file);
     }
 }
@@ -679,7 +681,7 @@ public:
                 return;
             count -= reachableTreasures;
             if (free.size() < count)
-                throw runtime_error("Not enough reachable water to place the treasures.");
+                throw runtime_error("Not enough reachable water to place the treasures."); //CODEX
         }
 
         count = min(count, free.size());
@@ -715,14 +717,13 @@ public:
         if (isLevelPassed())
             return result;
 
-        // each enemy can hit at most once during this turn.
-        vector<bool> hit(_enemies.size(), false);
-        result.damage = collide(hit);
+        //possibly erased enemy is gone by moveEnemies() is called
+        result.damage = collide();
 
         if (_player.isAlive())
         {
             moveEnemies();
-            result.damage += collide(hit);
+            result.damage += collide();
         }
 
         result.deathCause = _player.deathCause();
@@ -780,7 +781,7 @@ private:
         case ItemType::OxygenTank:      _items.push_back(make_unique<OxygenTank>(position)); break;
         case ItemType::BatteryRecharge: _items.push_back(make_unique<BatteryRecharge>(position)); break;
         case ItemType::TreasureChest:   _items.push_back(make_unique<TreasureChest>(position)); break;
-        default: throw runtime_error("Invalid item type.");
+        default: throw runtime_error("Invalid item type."); //CODEX
         }
     }
 
@@ -825,18 +826,22 @@ private:
                 enemy.activate();
     }
 
-    int collide(vector<bool>& hit)
+    int collide()
     {
+        //Enemy is erased after takeDamage()
         int damage = 0;
-        for (size_t i = 0; i < _enemies.size(); ++i)
+        for (auto enemy = _enemies.begin(); enemy != _enemies.end();)
         {
-            if (!hit[i] && _enemies[i].position() == _player.position())
+            if (enemy->position() == _player.position())
             {
-                _enemies[i].activate();
-                int attackDamage = _enemies[i].damage();
+                const int attackDamage = enemy->damage();
                 _player.takeDamage(attackDamage);
                 damage += attackDamage;
-                hit[i] = true;
+                enemy = _enemies.erase(enemy);
+            }
+            else
+            {
+                ++enemy;
             }
         }
 
@@ -1099,14 +1104,14 @@ O))      O))                           O)) O)                                   
     }
 
 private:
-
+    //Modify displayed symbols here
     static char symbol(CellContent content)
     {
         switch (content)
         {
         case CellContent::Outside:           return '?';
         case CellContent::Hidden:            return ' ';
-        case CellContent::Wall:              return 'x';
+        case CellContent::Wall:              return 'X';
         case CellContent::Water:             return 'o';
         case CellContent::Player:            return 'P';
         case CellContent::StationaryEnemy:   return 'm';
